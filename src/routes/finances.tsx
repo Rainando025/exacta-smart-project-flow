@@ -795,10 +795,11 @@ function FinancesContent() {
       const baseDate = r.dueDate || todayStr;
       const initialDueDate = r.type === "receita" ? null : (r.dueDate || null);
 
-      // Compras no cartão caem automaticamente na fatura do próximo mês
-      const nextMonthStr = getNextMonth(currentMonth);
-      const cardDay = (r.dueDate || todayStr).split("-")[2] || "10";
-      const baseCardDate = `${nextMonthStr}-${cardDay}`;
+      // Compras no cartão: data da compra no mês da compra, e fatura SEMPRE no próximo mês
+      const purchaseMonth = baseDate.slice(0, 7);
+      const nextCardMonth = getNextMonth(purchaseMonth);
+      const cardDay = baseDate.split("-")[2] || "10";
+      const baseCardDate = `${nextCardMonth}-${cardDay}`;
       const normalizedCard = normalizeCreditCardName(r.cardName);
 
       if (r.isCreditCard && r.installments > 1) {
@@ -813,7 +814,7 @@ function FinancesContent() {
             amount: instAmount,
             type: "despesa",
             category: r.category,
-            date: baseCardDate,
+            date: baseDate,
             due_date: baseCardDate,
             notes: buildFinanceNotes(r.notes, normalizedCard, null, r.costType),
             recurring: "none",
@@ -829,15 +830,16 @@ function FinancesContent() {
 
         const childRows = [];
         for (let i = 2; i <= totalInst; i++) {
-          const nextDate = addMonths(baseCardDate, i - 1);
+          const nextPurchaseDate = addMonths(baseDate, i - 1);
+          const nextDueDate = addMonths(baseCardDate, i - 1);
           childRows.push({
             user_id: user.id,
             title: `${r.title.trim()} (${i}/${totalInst})`,
             amount: instAmount,
             type: "despesa",
             category: r.category,
-            date: nextDate,
-            due_date: nextDate,
+            date: nextPurchaseDate,
+            due_date: nextDueDate,
             notes: buildFinanceNotes(r.notes, normalizedCard, null, r.costType),
             recurring: "none",
             is_credit_card: true,
@@ -853,6 +855,7 @@ function FinancesContent() {
         }
       } else if (r.recurring !== "none") {
         const occurrences = r.recurring === "monthly" ? 12 : 52;
+        const firstDue = r.isCreditCard ? baseCardDate : initialDueDate;
         const parentRes = await supabase
           .from("personal_finances")
           .insert({
@@ -862,7 +865,7 @@ function FinancesContent() {
             type: r.type,
             category: r.category,
             date: baseDate,
-            due_date: initialDueDate,
+            due_date: firstDue,
             notes: buildFinanceNotes(r.notes, r.isCreditCard ? normalizedCard : null, null, r.costType),
             recurring: r.recurring,
             is_credit_card: r.isCreditCard,
@@ -878,8 +881,9 @@ function FinancesContent() {
         const childRows = [];
         for (let i = 2; i <= occurrences; i++) {
           const nextDate = r.recurring === "monthly" ? addMonths(baseDate, i - 1) : addWeeks(baseDate, i - 1);
-          const nextDueDate =
-            r.type === "receita" || !r.dueDate
+          const nextDueDate = r.isCreditCard
+            ? (r.recurring === "monthly" ? addMonths(baseCardDate, i - 1) : addWeeks(baseCardDate, i - 1))
+            : r.type === "receita" || !r.dueDate
               ? null
               : r.recurring === "monthly"
                 ? addMonths(r.dueDate, i - 1)
@@ -907,7 +911,7 @@ function FinancesContent() {
           if (e2) throw new Error(e2.message);
         }
       } else {
-        const finalDate = r.isCreditCard ? baseCardDate : baseDate;
+        const finalDate = baseDate;
         const finalDue = r.type === "receita" ? null : (r.isCreditCard ? baseCardDate : (r.dueDate || null));
 
         directInserts.push({
@@ -1203,11 +1207,12 @@ function FinancesContent() {
       .sort((a, b) => Number(b.amount) - Number(a.amount));
   }, [filtered]);
 
-  // Lançamentos em Cartões de Crédito (Nubank, Caixa e PicPay) no mês da compra, ordenados por valor decrescente
+  // Lançamentos em Cartões de Crédito (Nubank, Caixa e PicPay) no mês da compra — apenas compras parceladas (2+ parcelas)
   const filteredCardItems = useMemo(() => {
     return items
       .filter((f) => {
         if (!f.is_credit_card) return false;
+        if ((f.installments || 1) < 2) return false;
         if (monthViewMode === "month") {
           const purchaseMonth = f.date || f.due_date || "";
           if (!purchaseMonth.startsWith(currentMonth)) return false;
@@ -2464,7 +2469,7 @@ function FinancesContent() {
                                   className="h-6 px-2 text-[11px] gap-1 border-purple-500/30 text-purple-700 dark:text-purple-300 hover:bg-purple-500/15"
                                 >
                                   <FileText className="size-3" />
-                                  Ver composição ({inv.items.length})
+                                  Consultar ({inv.items.length})
                                 </Button>
                               </div>
                               <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -2963,7 +2968,7 @@ function FinancesContent() {
           {/* Informações da lista de cartões */}
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground px-1">
             <span>
-              Exibindo <strong>{filteredCardItems.length}</strong> compra(s) no cartão ordenadas por valor (maior para o menor){" "}
+              Exibindo <strong>{filteredCardItems.length}</strong> compra(s) parcelada(s) (2x ou mais) ordenadas por valor{" "}
               {monthViewMode === "month" ? (
                 <>lançadas em <strong>{formatMonthYear(currentMonth)}</strong></>
               ) : (
@@ -2971,7 +2976,7 @@ function FinancesContent() {
               )}
             </span>
             <span className="text-[11px] text-muted-foreground">
-              💡 As compras de cartão são quitadas coletivamente na fatura do cartão
+              💡 Compras à vista (1x) e parcelas compõem a fatura do próximo mês em Lançamentos em Conta → Consultar
             </span>
           </div>
 
