@@ -4,26 +4,31 @@
 
 -- 1. BI & ANÁLISE: Apenas Gestor e Admin podem visualizar/acessar
 DROP POLICY IF EXISTS "pages_select_with_access" ON public.bi_pages;
+DROP POLICY IF EXISTS "pages_select_gestor_only" ON public.bi_pages;
 CREATE POLICY "pages_select_gestor_only" ON public.bi_pages
   FOR SELECT TO authenticated
   USING (public.is_at_least('gestor'));
 
 DROP POLICY IF EXISTS "pages_insert_own" ON public.bi_pages;
+DROP POLICY IF EXISTS "pages_insert_gestor_only" ON public.bi_pages;
 CREATE POLICY "pages_insert_gestor_only" ON public.bi_pages
   FOR INSERT TO authenticated
   WITH CHECK (public.is_at_least('gestor') AND owner_id = auth.uid());
 
 DROP POLICY IF EXISTS "pages_update_editors" ON public.bi_pages;
+DROP POLICY IF EXISTS "pages_update_gestor_only" ON public.bi_pages;
 CREATE POLICY "pages_update_gestor_only" ON public.bi_pages
   FOR UPDATE TO authenticated
   USING (public.is_at_least('gestor'));
 
 DROP POLICY IF EXISTS "pages_delete_own" ON public.bi_pages;
+DROP POLICY IF EXISTS "pages_delete_gestor_only" ON public.bi_pages;
 CREATE POLICY "pages_delete_gestor_only" ON public.bi_pages
   FOR DELETE TO authenticated
   USING (public.is_at_least('gestor') AND (owner_id = auth.uid() OR public.is_at_least('admin')));
 
 DROP POLICY IF EXISTS "share_links_read_authenticated" ON public.bi_share_links;
+DROP POLICY IF EXISTS "share_links_read_gestor_only" ON public.bi_share_links;
 CREATE POLICY "share_links_read_gestor_only" ON public.bi_share_links
   FOR SELECT TO authenticated
   USING (public.is_at_least('gestor'));
@@ -80,6 +85,7 @@ CREATE INDEX IF NOT EXISTS idx_documents_shared_users
 DROP POLICY IF EXISTS "Documents viewable by same department or shared project" ON public.documents;
 DROP POLICY IF EXISTS "Documents viewable by same department" ON public.documents;
 DROP POLICY IF EXISTS "documents_select" ON public.documents;
+DROP POLICY IF EXISTS "Documents granular visibility select" ON public.documents;
 CREATE POLICY "Documents granular visibility select"
   ON public.documents FOR SELECT TO authenticated
   USING (
@@ -91,6 +97,7 @@ CREATE POLICY "Documents granular visibility select"
 
 DROP POLICY IF EXISTS "Documents updatable by same department" ON public.documents;
 DROP POLICY IF EXISTS "documents_update" ON public.documents;
+DROP POLICY IF EXISTS "Documents granular visibility update" ON public.documents;
 CREATE POLICY "Documents granular visibility update"
   ON public.documents FOR UPDATE TO authenticated
   USING (
@@ -110,6 +117,7 @@ CREATE INDEX IF NOT EXISTS idx_tasks_shared_users ON public.tasks USING GIN (sha
 
 DROP POLICY IF EXISTS "Tasks viewable by same department or shared project" ON public.tasks;
 DROP POLICY IF EXISTS "Tasks viewable by same department" ON public.tasks;
+DROP POLICY IF EXISTS "Tasks viewable by sector, assignee, or shared" ON public.tasks;
 CREATE POLICY "Tasks viewable by sector, assignee, or shared"
   ON public.tasks FOR SELECT TO authenticated
   USING (

@@ -25,6 +25,42 @@ ALTER TABLE public.attachments
   ADD CONSTRAINT attachments_target_check
   CHECK (task_id IS NOT NULL OR project_id IS NOT NULL OR document_id IS NOT NULL);
 
+-- Recreate clean RLS policies on public.attachments (drop any stale/restrictive policies)
+ALTER TABLE public.attachments ENABLE ROW LEVEL SECURITY;
+DO $$
+DECLARE
+  pol record;
+BEGIN
+  FOR pol IN
+    SELECT policyname
+    FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'attachments'
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.attachments', pol.policyname);
+  END LOOP;
+END $$;
+
+CREATE POLICY "attachments_select_authenticated"
+  ON public.attachments FOR SELECT TO authenticated
+  USING (
+    auth.uid() = uploaded_by
+    OR task_id IS NOT NULL
+    OR project_id IS NOT NULL
+    OR (document_id IS NOT NULL AND EXISTS (SELECT 1 FROM public.documents d WHERE d.id = attachments.document_id))
+  );
+
+CREATE POLICY "attachments_insert_authenticated"
+  ON public.attachments FOR INSERT TO authenticated
+  WITH CHECK (auth.uid() = uploaded_by);
+
+CREATE POLICY "attachments_update_owner_or_gestor"
+  ON public.attachments FOR UPDATE TO authenticated
+  USING (auth.uid() = uploaded_by OR public.is_at_least('gestor'));
+
+CREATE POLICY "attachments_delete_owner_or_gestor"
+  ON public.attachments FOR DELETE TO authenticated
+  USING (auth.uid() = uploaded_by OR public.is_at_least('gestor'));
+
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('attachments', 'attachments', false)
 ON CONFLICT (id) DO NOTHING;
@@ -69,6 +105,7 @@ AS $$
 $$;
 
 DROP POLICY IF EXISTS "Visual boards viewable by team or gestor" ON public.visual_boards;
+DROP POLICY IF EXISTS "Visual boards viewable by owner, shared users, project or team" ON public.visual_boards;
 CREATE POLICY "Visual boards viewable by owner, shared users, project or team"
   ON public.visual_boards FOR SELECT TO authenticated
   USING (
@@ -88,6 +125,7 @@ CREATE POLICY "Visual boards viewable by owner, shared users, project or team"
   );
 
 DROP POLICY IF EXISTS "Visual boards updatable by team or gestor" ON public.visual_boards;
+DROP POLICY IF EXISTS "Visual boards updatable by owner, shared users, project or team" ON public.visual_boards;
 CREATE POLICY "Visual boards updatable by owner, shared users, project or team"
   ON public.visual_boards FOR UPDATE TO authenticated
   USING (
