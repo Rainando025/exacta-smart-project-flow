@@ -1280,6 +1280,34 @@ function VisualManagementPage() {
   const [activeTab, setActiveTab] = useState("swot");
   const { selectedProjectId, setSelectedProjectId, projects } = useProject();
   const [isCollaborative, setIsCollaborative] = useState(false);
+  const [sharedUserIds, setSharedUserIds] = useState<string[]>([]);
+  const [currentBoardId, setCurrentBoardId] = useState<string | null>(null);
+  const [allUsers, setAllUsers] = useState<{ id: string; full_name: string; job_title?: string | null; department_name?: string | null }[]>([]);
+  const [shareDialogOpen, setShareDialogOpen] = useState(false);
+  const [shareTargetBoard, setShareTargetBoard] = useState<any | null>(null);
+  const [shareSearch, setShareSearch] = useState("");
+  const [savingShare, setSavingShare] = useState(false);
+
+  useEffect(() => {
+    const loadAllUsers = async () => {
+      const [profRes, deptRes] = await Promise.all([
+        supabase.from("profiles").select("id, full_name, job_title, department_id").order("full_name"),
+        supabase.from("departments").select("id, name"),
+      ]);
+      const deptMap = Object.fromEntries((deptRes.data || []).map((d: any) => [d.id, d.name]));
+      if (profRes.data) {
+        setAllUsers(
+          profRes.data.map((p: any) => ({
+            id: p.id,
+            full_name: p.full_name || "Usuário",
+            job_title: p.job_title,
+            department_name: p.department_id ? deptMap[p.department_id] || null : null,
+          }))
+        );
+      }
+    };
+    loadAllUsers();
+  }, []);
 
   const printRef = useRef<HTMLDivElement>(null);
   const [exportingPDF, setExportingPDF] = useState(false);
@@ -1302,22 +1330,26 @@ function VisualManagementPage() {
       case "mindmap": dataToSave = mindMapData; name = "Mapa Mental"; break;
     }
 
-    const { error } = await (supabase.from("visual_boards" as any)).insert({
+    const { data: inserted, error } = await (supabase.from("visual_boards" as any)).insert({
       name,
       tool_type: activeTab,
       project_id: projectIdToSave,
       data: dataToSave,
       user_id: user.id,
       is_collaborative: isCollaborative,
-    });
+      shared_user_ids: sharedUserIds,
+    }).select("id").single();
 
     if (error) {
       toast.error("Erro ao salvar o painel: " + error.message);
     } else {
+      if ((inserted as any)?.id) setCurrentBoardId((inserted as any).id);
       toast.success(
-        isCollaborative
-          ? `${name} salvo como colaborativo para a equipe!`
-          : `${name} salvo como restrito ao gestor!`
+        sharedUserIds.length > 0
+          ? `${name} salvo e compartilhado com ${sharedUserIds.length} usuário(s)!`
+          : isCollaborative
+            ? `${name} salvo como colaborativo para a equipe!`
+            : `${name} salvo com sucesso!`
       );
     }
   };
@@ -1325,7 +1357,7 @@ function VisualManagementPage() {
   const handleLoadBoard = async () => {
     const projectIdToLoad = selectedProjectId && selectedProjectId !== "all" ? selectedProjectId : null;
     let query = (supabase.from("visual_boards" as any))
-      .select("id, data, is_collaborative")
+      .select("id, data, is_collaborative, shared_user_ids")
       .eq("tool_type", activeTab)
       .order("created_at", { ascending: false })
       .limit(1);
@@ -1339,7 +1371,9 @@ function VisualManagementPage() {
       return;
     }
 
+    setCurrentBoardId(data[0].id);
     setIsCollaborative(Boolean(data[0].is_collaborative));
+    setSharedUserIds(Array.isArray(data[0].shared_user_ids) ? data[0].shared_user_ids : []);
     const savedData = data[0].data;
     switch (activeTab) {
       case "swot": setSwot(savedData); break;
@@ -1374,10 +1408,90 @@ function VisualManagementPage() {
   const loadSavedBoardsList = async () => {
     setLoadingSavedBoards(true);
     const { data } = await (supabase.from("visual_boards" as any))
-      .select("id, name, tool_type, project_id, is_collaborative, created_at, projects(name)")
+      .select("id, name, tool_type, project_id, is_collaborative, shared_user_ids, created_at, projects(name)")
       .order("created_at", { ascending: false });
     if (data) setSavedBoardsList(data);
     setLoadingSavedBoards(false);
+  };
+
+  const openShareForCurrent = () => {
+    setShareTargetBoard(null);
+    setShareSearch("");
+    setShareDialogOpen(true);
+  };
+
+  const openShareForBoard = (board: any) => {
+    setShareTargetBoard(board);
+    setSharedUserIds(Array.isArray(board.shared_user_ids) ? board.shared_user_ids : []);
+    setShareSearch("");
+    setShareDialogOpen(true);
+  };
+
+  const toggleShareUser = (uid: string) => {
+    setSharedUserIds((prev) =>
+      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]
+    );
+  };
+
+  const handleConfirmShare = async () => {
+    if (!user) return;
+    setSavingShare(true);
+    try {
+      const targetId = shareTargetBoard?.id || currentBoardId;
+      const projectIdToSave = shareTargetBoard
+        ? shareTargetBoard.project_id || null
+        : selectedProjectId && selectedProjectId !== "all"
+          ? selectedProjectId
+          : null;
+
+      if (targetId) {
+        const { error } = await (supabase.from("visual_boards" as any))
+          .update({
+            shared_user_ids: sharedUserIds,
+            is_collaborative: shareTargetBoard ? shareTargetBoard.is_collaborative : isCollaborative,
+            project_id: projectIdToSave,
+          })
+          .eq("id", targetId);
+        if (error) throw error;
+        toast.success("Compartilhamento atualizado com sucesso!");
+        if (savedBoardsOpen) loadSavedBoardsList();
+      } else {
+        // Save current board first with shared_user_ids
+        let dataToSave: any;
+        let name = "";
+        switch (activeTab) {
+          case "swot": dataToSave = swot; name = "Matriz SWOT"; break;
+          case "eisenhower": dataToSave = eisenhower; name = "Matriz Eisenhower"; break;
+          case "5w2h": dataToSave = fiveW; name = "5W2H"; break;
+          case "pareto": dataToSave = pareto; name = "Diagrama de Pareto"; break;
+          case "smart": dataToSave = smart; name = "Metas SMART"; break;
+          case "gut": dataToSave = gut; name = "Matriz GUT"; break;
+          case "raci": dataToSave = raci; name = "Matriz RACI"; break;
+          case "flowchart": dataToSave = { nodes, edges }; name = "Fluxograma"; break;
+          case "mindmap": dataToSave = mindMapData; name = "Mapa Mental"; break;
+        }
+        const { data: inserted, error } = await (supabase.from("visual_boards" as any))
+          .insert({
+            name,
+            tool_type: activeTab,
+            project_id: projectIdToSave,
+            data: dataToSave,
+            user_id: user.id,
+            is_collaborative: isCollaborative,
+            shared_user_ids: sharedUserIds,
+          })
+          .select("id")
+          .single();
+        if (error) throw error;
+        if ((inserted as any)?.id) setCurrentBoardId((inserted as any).id);
+        toast.success(`${name} salvo e compartilhado!`);
+      }
+      setShareDialogOpen(false);
+    } catch (err: any) {
+      toast.error("Erro ao compartilhar: " + (err?.message || "tente novamente"));
+    } finally {
+      setSavingShare(false);
+    }
   };
 
   const handleToggleBoardCollaborative = async (board: any) => {
@@ -1406,7 +1520,7 @@ function VisualManagementPage() {
 
   const handleLoadBoardById = async (boardItem: any) => {
     const { data, error } = await (supabase.from("visual_boards" as any))
-      .select("data, tool_type, project_id, is_collaborative")
+      .select("id, data, tool_type, project_id, is_collaborative, shared_user_ids")
       .eq("id", boardItem.id)
       .single();
 
@@ -1417,7 +1531,9 @@ function VisualManagementPage() {
 
     const savedData = (data as any).data;
     const toolType = (data as any).tool_type;
+    setCurrentBoardId((data as any).id);
     setIsCollaborative(Boolean((data as any).is_collaborative));
+    setSharedUserIds(Array.isArray((data as any).shared_user_ids) ? (data as any).shared_user_ids : []);
     if ((data as any).project_id) setSelectedProjectId((data as any).project_id);
     if (toolType) setActiveTab(toolType);
 
@@ -1657,6 +1773,20 @@ function VisualManagementPage() {
           </Button>
 
           <Button
+            onClick={openShareForCurrent}
+            variant="outline"
+            size="sm"
+            className={cn(
+              "h-9 gap-1.5 text-xs border-border/60",
+              sharedUserIds.length > 0 && "border-accent/50 bg-accent/10 text-accent"
+            )}
+            title="Compartilhar este quadro com usuários de qualquer setor ou vincular a um projeto"
+          >
+            <Share2 className="h-3.5 w-3.5" />
+            <span>Compartilhar{sharedUserIds.length > 0 ? ` (${sharedUserIds.length})` : ""}</span>
+          </Button>
+
+          <Button
             onClick={() => { setSavedBoardsOpen(true); loadSavedBoardsList(); }}
             variant="outline"
             size="sm"
@@ -1874,6 +2004,18 @@ function VisualManagementPage() {
                     </div>
                     <div className="flex items-center gap-1 ml-2">
                       <button
+                        onClick={() => openShareForBoard(board)}
+                        title="Compartilhar com usuários de qualquer setor"
+                        className={cn(
+                          "p-1.5 rounded hover:bg-muted transition",
+                          Array.isArray(board.shared_user_ids) && board.shared_user_ids.length > 0
+                            ? "text-accent"
+                            : "text-muted-foreground hover:text-accent"
+                        )}
+                      >
+                        <Share2 className="h-4 w-4" />
+                      </button>
+                      <button
                         onClick={() => handleLoadBoardById(board)}
                         title="Carregar este quadro"
                         className="p-1.5 rounded text-muted-foreground hover:text-accent hover:bg-muted transition"
@@ -1895,6 +2037,103 @@ function VisualManagementPage() {
           </div>
           <DialogFooter className="mt-4">
             <Button variant="outline" onClick={() => setSavedBoardsOpen(false)}>Fechar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog: Compartilhar Quadro de Gestão Visual */}
+      <Dialog open={shareDialogOpen} onOpenChange={setShareDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Share2 className="h-5 w-5 text-accent" />
+              Compartilhar Ferramenta de Gestão Visual
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="text-xs text-muted-foreground">
+              Compartilhe este quadro com qualquer usuário da organização (independente do setor) ou vincule a um projeto para que todos os membros do projeto tenham acesso.
+            </p>
+
+            {!shareTargetBoard && (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Projeto Vinculado (acesso automático aos membros do projeto)</Label>
+                <select
+                  className="flex h-9 w-full rounded-lg border border-border/60 bg-background px-3 py-1.5 text-xs"
+                  value={selectedProjectId}
+                  onChange={(e) => setSelectedProjectId(e.target.value)}
+                >
+                  <option value="">Nenhum Projeto (Acesso por compartilhamento direto)</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold">
+                Usuários com Acesso ({sharedUserIds.length} selecionado(s))
+              </Label>
+              <Input
+                placeholder="Buscar usuário por nome ou setor..."
+                value={shareSearch}
+                onChange={(e) => setShareSearch(e.target.value)}
+                className="h-8 text-xs"
+              />
+              <div className="max-h-56 overflow-y-auto border rounded-lg divide-y">
+                {allUsers
+                  .filter((u) => u.id !== user?.id)
+                  .filter((u) => {
+                    if (!shareSearch.trim()) return true;
+                    const q = shareSearch.toLowerCase();
+                    return (
+                      u.full_name.toLowerCase().includes(q) ||
+                      (u.department_name || "").toLowerCase().includes(q) ||
+                      (u.job_title || "").toLowerCase().includes(q)
+                    );
+                  })
+                  .map((u) => {
+                    const checked = sharedUserIds.includes(u.id);
+                    return (
+                      <label
+                        key={u.id}
+                        className="flex items-center justify-between px-3 py-2 cursor-pointer hover:bg-muted/30 transition text-xs"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleShareUser(u.id)}
+                            className="h-4 w-4 rounded accent-primary cursor-pointer"
+                          />
+                          <div className="min-w-0">
+                            <p className="font-medium truncate">{u.full_name}</p>
+                            <p className="text-[11px] text-muted-foreground truncate">
+                              {u.job_title || "Membro"}
+                              {u.department_name ? ` • Setor: ${u.department_name}` : ""}
+                            </p>
+                          </div>
+                        </div>
+                        {checked && (
+                          <Badge variant="outline" className="text-[10px] border-accent/40 text-accent shrink-0">
+                            Compartilhado
+                          </Badge>
+                        )}
+                      </label>
+                    );
+                  })}
+              </div>
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" size="sm" onClick={() => setShareDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button size="sm" onClick={handleConfirmShare} disabled={savingShare} className="bg-primary text-primary-foreground gap-1.5">
+              {savingShare ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Share2 className="h-3.5 w-3.5" />}
+              Salvar Compartilhamento
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

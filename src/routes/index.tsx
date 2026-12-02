@@ -32,8 +32,6 @@ import { cn } from "@/lib/utils";
 
 const ACTUAL_LOGO = "https://raw.githubusercontent.com/Rainando025/ASSETS-FOTOS/refs/heads/main/gen_3CpSPBsmWgKcVvejbF3BGqkl98C%20(2).png";
 
-import { SplashScreen } from "@/components/SplashScreen";
-
 export const Route = createFileRoute("/")({
   component: Index,
 });
@@ -121,7 +119,7 @@ function Index() {
               <h2 className="text-3xl font-extrabold text-primary sm:text-5xl mb-6">O Poder da Gestão na Palma da Sua Mão.</h2>
               <p className="text-muted-foreground text-lg">De simples anotações a complexos fluxos corporativos, a EXACTA centraliza tudo o que importa.</p>
             </div>
-            
+
             <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
               {[
                 { icon: Presentation, title: "Gestão Visual", desc: "Matrizes SWOT, Eisenhower, GUT e 5W2H integradas para decisões estratégicas.", color: "accent" },
@@ -159,7 +157,7 @@ function Index() {
                   <h2 className="text-3xl font-extrabold text-primary sm:text-4xl">Filosofia da Precisão.</h2>
                 </div>
                 <p className="text-muted-foreground text-lg leading-relaxed">
-                  A EXACTA nasceu da necessidade de simplificar a complexidade. Acreditamos que a gestão não deve ser um fardo, mas uma alavanca para o crescimento. 
+                  A EXACTA nasceu da necessidade de simplificar a complexidade. Acreditamos que a gestão não deve ser um fardo, mas uma alavanca para o crescimento.
                   Nossa plataforma combina o rigor dos métodos tradicionais de administração com a flexibilidade da era digital.
                 </p>
                 <ul className="space-y-4">
@@ -179,26 +177,26 @@ function Index() {
                 </ul>
               </div>
               <div className="grid grid-cols-2 gap-4">
-                 <div className="space-y-4 pt-8">
-                    <div className="p-6 rounded-2xl bg-primary text-white space-y-2 shadow-xl animate-bounce-slow">
-                       <h4 className="text-2xl font-bold">98%</h4>
-                       <p className="text-[10px] uppercase opacity-70">Aumento em produtividade</p>
-                    </div>
-                    <div className="p-6 rounded-2xl border border-border bg-card space-y-2 shadow-lg">
-                       <h4 className="text-2xl font-bold text-accent">24/7</h4>
-                       <p className="text-[10px] uppercase text-muted-foreground">Monitoramento inteligente</p>
-                    </div>
-                 </div>
-                 <div className="space-y-4">
-                    <div className="p-6 rounded-2xl border border-border bg-card space-y-2 shadow-lg">
-                       <h4 className="text-2xl font-bold text-primary">IA</h4>
-                       <p className="text-[10px] uppercase text-muted-foreground">Insights Preditivos</p>
-                    </div>
-                    <div className="p-6 rounded-2xl bg-accent text-accent-foreground space-y-2 shadow-xl">
-                       <h4 className="text-2xl font-bold">100%</h4>
-                       <p className="text-[10px] uppercase opacity-70">Gestão Visual Integrada</p>
-                    </div>
-                 </div>
+                <div className="space-y-4 pt-8">
+                  <div className="p-6 rounded-2xl bg-primary text-white space-y-2 shadow-xl animate-bounce-slow">
+                    <h4 className="text-2xl font-bold">98%</h4>
+                    <p className="text-[10px] uppercase opacity-70">Aumento em produtividade</p>
+                  </div>
+                  <div className="p-6 rounded-2xl border border-border bg-card space-y-2 shadow-lg">
+                    <h4 className="text-2xl font-bold text-accent">24/7</h4>
+                    <p className="text-[10px] uppercase text-muted-foreground">Monitoramento inteligente</p>
+                  </div>
+                </div>
+                <div className="space-y-4">
+                  <div className="p-6 rounded-2xl border border-border bg-card space-y-2 shadow-lg">
+                    <h4 className="text-2xl font-bold text-primary">IA</h4>
+                    <p className="text-[10px] uppercase text-muted-foreground">Insights Preditivos</p>
+                  </div>
+                  <div className="p-6 rounded-2xl bg-accent text-accent-foreground space-y-2 shadow-xl">
+                    <h4 className="text-2xl font-bold">100%</h4>
+                    <p className="text-[10px] uppercase opacity-70">Gestão Visual Integrada</p>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -209,32 +207,32 @@ function Index() {
           <div className="absolute inset-0 opacity-10 bg-[radial-gradient(circle_at_center,white_1px,transparent_1px)] bg-[size:40px_40px]" />
           <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative">
             <div className="flex flex-col md:flex-row items-center justify-between gap-12">
-               <div className="md:w-1/2 space-y-6">
-                  <div className="inline-flex items-center rounded-full bg-white/10 px-3 py-1 text-xs font-medium backdrop-blur-sm border border-white/20">
-                    <ShieldCheck className="mr-2 h-4 w-4 text-accent" />
-                    <span>Segurança de Nível Bancário</span>
+              <div className="md:w-1/2 space-y-6">
+                <div className="inline-flex items-center rounded-full bg-white/10 px-3 py-1 text-xs font-medium backdrop-blur-sm border border-white/20">
+                  <ShieldCheck className="mr-2 h-4 w-4 text-accent" />
+                  <span>Segurança de Nível Bancário</span>
+                </div>
+                <h2 className="text-3xl font-extrabold sm:text-5xl">Seus dados são seu maior ativo.</h2>
+                <p className="text-white/70 text-lg">
+                  Utilizamos criptografia ponta a ponta e infraestrutura redundante para garantir que sua estratégia corporativa esteja sempre protegida e disponível.
+                </p>
+                <div className="grid grid-cols-2 gap-4 pt-4">
+                  <div className="p-4 rounded-xl bg-white/5 border border-white/10">
+                    <h5 className="font-bold text-accent mb-1">Criptografia AES-256</h5>
+                    <p className="text-[10px] text-white/50">Proteção máxima em repouso e trânsito.</p>
                   </div>
-                  <h2 className="text-3xl font-extrabold sm:text-5xl">Seus dados são seu maior ativo.</h2>
-                  <p className="text-white/70 text-lg">
-                    Utilizamos criptografia ponta a ponta e infraestrutura redundante para garantir que sua estratégia corporativa esteja sempre protegida e disponível.
-                  </p>
-                  <div className="grid grid-cols-2 gap-4 pt-4">
-                    <div className="p-4 rounded-xl bg-white/5 border border-white/10">
-                       <h5 className="font-bold text-accent mb-1">Criptografia AES-256</h5>
-                       <p className="text-[10px] text-white/50">Proteção máxima em repouso e trânsito.</p>
-                    </div>
-                    <div className="p-4 rounded-xl bg-white/5 border border-white/10">
-                       <h5 className="font-bold text-accent mb-1">Conformidade LGPD</h5>
-                       <p className="text-[10px] text-white/50">Total controle sobre sua privacidade.</p>
-                    </div>
+                  <div className="p-4 rounded-xl bg-white/5 border border-white/10">
+                    <h5 className="font-bold text-accent mb-1">Conformidade LGPD</h5>
+                    <p className="text-[10px] text-white/50">Total controle sobre sua privacidade.</p>
                   </div>
-               </div>
-               <div className="md:w-1/3 flex justify-center">
-                  <div className="relative">
-                    <div className="absolute inset-0 bg-accent blur-[80px] opacity-20" />
-                    <ShieldCheck className="h-64 w-64 text-accent animate-float" />
-                  </div>
-               </div>
+                </div>
+              </div>
+              <div className="md:w-1/3 flex justify-center">
+                <div className="relative">
+                  <div className="absolute inset-0 bg-accent blur-[80px] opacity-20" />
+                  <ShieldCheck className="h-64 w-64 text-accent animate-float" />
+                </div>
+              </div>
             </div>
           </div>
         </section>

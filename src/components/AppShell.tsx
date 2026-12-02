@@ -22,7 +22,6 @@ import { useRole } from "@/hooks/useRole";
 import { useTheme } from "@/contexts/ThemeContext";
 import { NotificationsBell } from "@/components/NotificationsBell";
 import { AIChat } from "@/components/AIChat";
-import { SplashScreen } from "@/components/SplashScreen";
 import { ProjectSelector } from "@/components/ProjectSelector";
 const logo = "https://raw.githubusercontent.com/Rainando025/ASSETS-FOTOS/refs/heads/main/icone_exacta.png";
 import { cn } from "@/lib/utils";
@@ -213,7 +212,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     return null;
   }
 
-  const NAV = mode === "personal" ? PERSONAL_NAV : TEAM_NAV;
+  const baseNav = mode === "personal" ? PERSONAL_NAV : TEAM_NAV;
+  const NAV = isGestor
+    ? baseNav
+    : baseNav.map((group) => ({
+        ...group,
+        items: group.items.filter((item) => item.to !== "/analyze"),
+      }));
   const modeLabel = mode === "personal" ? "Pessoal" : "Equipe";
   const ModeIcon = mode === "personal" ? UserCircle : Building2;
 

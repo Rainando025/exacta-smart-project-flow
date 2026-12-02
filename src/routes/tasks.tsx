@@ -47,8 +47,15 @@ function TasksPage() {
   const [aiLoading, setAiLoading] = useState(false);
   const [editing, setEditing] = useState<any | null>(null);
   const [detail, setDetail] = useState<any | null>(null);
+  const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
   const [counts, setCounts] = useState<Record<string, { total: number; done: number; files: number }>>({});
   const [form, setForm] = useState({ title: "", description: "", priority: "media", status: "todo", due_date: "", project_id: selectedProjectId !== "all" ? selectedProjectId : "" });
+
+  useEffect(() => {
+    supabase.from("departments").select("id, name").order("name").then(({ data }) => {
+      if (data) setDepartments(data as { id: string; name: string }[]);
+    });
+  }, []);
 
   useEffect(() => {
     if (selectedProjectId !== "all") {
@@ -214,7 +221,8 @@ function TasksPage() {
       due_date: editing.due_date || null,
       project_id: editing.project_id || null,
       assignee_id: editing.assignee_id || null,
-    }).eq("id", editing.id);
+      shared_department_ids: Array.isArray(editing.shared_department_ids) ? editing.shared_department_ids : [],
+    } as any).eq("id", editing.id);
     if (error) return toast.error(error.message);
     // Notificações
     if (original && editing.assignee_id && original.assignee_id !== editing.assignee_id && editing.assignee_id !== user.id) {
@@ -503,6 +511,36 @@ function TasksPage() {
                   </Select>
                 </div>
               </div>
+              {!editing.is_personal && departments.length > 0 && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Compartilhar tarefa/ação com outros setores</Label>
+                  <div className="flex flex-wrap gap-1.5 p-2 rounded-lg border bg-muted/20">
+                    {departments.map((d) => {
+                      const list: string[] = Array.isArray(editing.shared_department_ids) ? editing.shared_department_ids : [];
+                      const selected = list.includes(d.id);
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() =>
+                            setEditing({
+                              ...editing,
+                              shared_department_ids: selected ? list.filter((id) => id !== d.id) : [...list, d.id],
+                            })
+                          }
+                          className={`px-2.5 py-1 rounded-full text-xs border transition ${
+                            selected
+                              ? "bg-accent text-accent-foreground border-accent font-semibold"
+                              : "bg-background text-muted-foreground border-border hover:bg-muted"
+                          }`}
+                        >
+                          {d.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
           <DialogFooter><Button onClick={saveEdit} className="bg-gradient-primary text-primary-foreground">Salvar alterações</Button></DialogFooter>

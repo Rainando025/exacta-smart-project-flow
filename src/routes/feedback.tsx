@@ -34,7 +34,11 @@ import {
   Trash2,
   Plus,
   X,
+  BarChart3,
+  CheckCircle2,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { useRole } from "@/hooks/useRole";
 import { toast } from "sonner";
 import { notify } from "@/lib/notify";
 
@@ -104,11 +108,10 @@ function StarRating({
           aria-label={`${n} estrela${n === 1 ? "" : "s"}`}
         >
           <Star
-            className={`${sz} transition ${
-              n <= value
+            className={`${sz} transition ${n <= value
                 ? "fill-accent text-accent"
                 : "text-muted-foreground"
-            }`}
+              }`}
           />
         </button>
       ))}
@@ -118,10 +121,13 @@ function StarRating({
 
 function FeedbackPage() {
   const { user } = useAuth();
+  const { isGestor } = useRole();
   const [members, setMembers] = useState<any[]>([]);
   const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
   const [competencies, setCompetencies] = useState<Competency[]>([]);
-  const [tab, setTab] = useState<"received" | "sent" | "metrics">("received");
+  const [tasks, setTasks] = useState<any[]>([]);
+  const [tab, setTab] = useState<"received" | "sent" | "all" | "metrics" | "performance">("received");
+  const [perfMemberFilter, setPerfMemberFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
 
@@ -141,11 +147,13 @@ function FeedbackPage() {
 
   const load = async () => {
     if (!user) return;
-    const [m, f] = await Promise.all([
+    const [m, f, t] = await Promise.all([
       supabase.from("profiles").select("id,full_name,job_title"),
       supabase.from("feedbacks").select("*").order("created_at", { ascending: false }),
+      supabase.from("tasks").select("assignee_id,status").eq("is_personal", false),
     ]);
     if (m.data) setMembers(m.data);
+    if (t.data) setTasks(t.data);
     if (f.data) {
       const list = f.data as Feedback[];
       setFeedbacks(list);
@@ -215,6 +223,52 @@ function FeedbackPage() {
 
   const strongest = competenciesByName.slice(0, 3);
   const toImprove = [...competenciesByName].reverse().slice(0, 3);
+
+  // Análise de Desempenho por Colaborador (combinando Feedbacks + Entregas de Tarefas)
+  const performanceRows = useMemo(() => {
+    const targetMembers = isGestor
+      ? members
+      : members.filter((m) => m.id === user?.id);
+
+    return targetMembers
+      .map((m) => {
+        const userFbs = feedbacks.filter((f) => f.reviewee_id === m.id);
+        const fbAvg =
+          userFbs.length > 0
+            ? userFbs.reduce((s, f) => s + f.rating, 0) / userFbs.length
+            : 0;
+
+        const userTasks = tasks.filter((t) => t.assignee_id === m.id);
+        const doneTasks = userTasks.filter((t) => t.status === "done").length;
+        const taskRate =
+          userTasks.length > 0 ? Math.round((doneTasks / userTasks.length) * 100) : 0;
+
+        // Índice composto (60% avaliação média convertida para 0-100 + 40% taxa de entrega)
+        const fbPct = fbAvg > 0 ? (fbAvg / 5) * 100 : 0;
+        const overallScore =
+          userFbs.length > 0 && userTasks.length > 0
+            ? Math.round(fbPct * 0.6 + taskRate * 0.4)
+            : userFbs.length > 0
+              ? Math.round(fbPct)
+              : userTasks.length > 0
+                ? taskRate
+                : 0;
+
+        return {
+          id: m.id,
+          name: m.full_name || "Sem nome",
+          jobTitle: m.job_title || "Colaborador",
+          fbCount: userFbs.length,
+          fbAvg,
+          doneTasks,
+          totalTasks: userTasks.length,
+          taskRate,
+          overallScore,
+        };
+      })
+      .filter((r) => perfMemberFilter === "all" || r.id === perfMemberFilter)
+      .sort((a, b) => b.overallScore - a.overallScore);
+  }, [members, feedbacks, tasks, isGestor, user?.id, perfMemberFilter]);
 
   const resetForm = () => {
     setRevieweeId("");
@@ -321,11 +375,10 @@ function FeedbackPage() {
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-3">
             <div
-              className={`h-10 w-10 rounded-full flex items-center justify-center font-bold text-sm ${
-                showAnonymous
+              className={`h-10 w-10 rounded-full flex items-center justify-center font-bold text-sm ${showAnonymous
                   ? "bg-muted text-muted-foreground"
                   : "bg-gradient-accent text-accent-foreground"
-              }`}
+                }`}
             >
               {showAnonymous ? <EyeOff className="h-4 w-4" /> : otherName.slice(0, 2).toUpperCase()}
             </div>
@@ -628,16 +681,17 @@ function FeedbackPage() {
         {[
           { v: "received", l: `Recebidos (${received.length})` },
           { v: "sent", l: `Enviados (${sent.length})` },
+          ...(isGestor ? [{ v: "all", l: `Todos da Equipe (${feedbacks.length})` }] : []),
           { v: "metrics", l: "Tabela de competências" },
+          { v: "performance", l: "Análise de Desempenho" },
         ].map((t) => (
           <button
             key={t.v}
             onClick={() => setTab(t.v as any)}
-            className={`px-3 py-1.5 rounded-full text-xs font-medium transition ${
-              tab === t.v
+            className={`px-3 py-1.5 rounded-full text-xs font-medium transition ${tab === t.v
                 ? "bg-primary text-primary-foreground"
                 : "bg-muted hover:bg-muted/70"
-            }`}
+              }`}
           >
             {t.l}
           </button>
@@ -673,6 +727,16 @@ function FeedbackPage() {
             </Card>
           )}
           {filterList(sent).map((f) => renderCard(f, "sent"))}
+        </div>
+      )}
+      {tab === "all" && isGestor && (
+        <div className="space-y-3">
+          {filterList(feedbacks).length === 0 && (
+            <Card className="p-12 text-center text-muted-foreground border-dashed">
+              Nenhum feedback registrado na equipe ainda.
+            </Card>
+          )}
+          {filterList(feedbacks).map((f) => renderCard(f, "sent"))}
         </div>
       )}
       {tab === "metrics" && (
@@ -724,6 +788,115 @@ function FeedbackPage() {
             </table>
           )}
         </Card>
+      )}
+      {tab === "performance" && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display font-bold text-base flex items-center gap-2">
+                <BarChart3 className="h-4 w-4 text-accent" />
+                Análise de Desempenho Integrada
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Índice consolidado considerando avaliações de feedback (60%) e entrega de tarefas (40%).
+              </p>
+            </div>
+            {isGestor && (
+              <Select value={perfMemberFilter} onValueChange={setPerfMemberFilter}>
+                <SelectTrigger className="w-[220px] h-9 text-xs">
+                  <SelectValue placeholder="Filtrar colaborador" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all" className="text-xs">Todos os colaboradores</SelectItem>
+                  {members.map((m) => (
+                    <SelectItem key={m.id} value={m.id} className="text-xs">
+                      {m.full_name || "Sem nome"}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
+
+          <Card className="shadow-card overflow-hidden">
+            {performanceRows.length === 0 ? (
+              <div className="p-12 text-center text-muted-foreground text-sm">
+                Sem dados de desempenho disponíveis ainda.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/50">
+                    <tr className="text-left text-xs uppercase tracking-wider text-muted-foreground">
+                      <th className="px-5 py-3">Colaborador</th>
+                      <th className="px-5 py-3">Média Feedback</th>
+                      <th className="px-5 py-3">Entregas (Tarefas)</th>
+                      <th className="px-5 py-3 w-[28%]">Índice Geral</th>
+                      <th className="px-5 py-3">Classificação</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {performanceRows.map((row) => {
+                      const tier =
+                        row.overallScore >= 85
+                          ? { label: "Excepcional", cls: "bg-emerald-500/15 text-emerald-600 border-emerald-500/30" }
+                          : row.overallScore >= 70
+                            ? { label: "Alto Desempenho", cls: "bg-blue-500/15 text-blue-600 border-blue-500/30" }
+                            : row.overallScore >= 50
+                              ? { label: "Em Evolução", cls: "bg-amber-500/15 text-amber-600 border-amber-500/30" }
+                              : { label: "Atenção", cls: "bg-rose-500/15 text-rose-600 border-rose-500/30" };
+
+                      return (
+                        <tr key={row.id} className="hover:bg-muted/20">
+                          <td className="px-5 py-3">
+                            <p className="font-semibold">{row.name}</p>
+                            <p className="text-[11px] text-muted-foreground">{row.jobTitle}</p>
+                          </td>
+                          <td className="px-5 py-3">
+                            {row.fbCount > 0 ? (
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold">{row.fbAvg.toFixed(1)}</span>
+                                <StarRating value={Math.round(row.fbAvg)} size="sm" />
+                                <span className="text-[11px] text-muted-foreground">({row.fbCount})</span>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">Sem avaliações</span>
+                            )}
+                          </td>
+                          <td className="px-5 py-3">
+                            <div className="flex items-center gap-1.5 text-xs">
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                              <span className="font-semibold">{row.doneTasks}/{row.totalTasks}</span>
+                              <span className="text-muted-foreground">({row.taskRate}%)</span>
+                            </div>
+                          </td>
+                          <td className="px-5 py-3">
+                            <div className="flex items-center gap-2">
+                              <div className="flex-1 h-2 rounded-full bg-muted overflow-hidden">
+                                <div
+                                  className="h-full bg-gradient-accent transition-all"
+                                  style={{ width: `${row.overallScore}%` }}
+                                />
+                              </div>
+                              <span className="font-mono font-bold text-xs w-10 text-right">
+                                {row.overallScore}%
+                              </span>
+                            </div>
+                          </td>
+                          <td className="px-5 py-3">
+                            <Badge variant="outline" className={`text-[11px] ${tier.cls}`}>
+                              {tier.label}
+                            </Badge>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </div>
       )}
     </div>
   );

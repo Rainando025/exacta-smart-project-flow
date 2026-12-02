@@ -12,8 +12,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Network, Calendar as CalendarIcon, BrainCircuit, Plus, Trash2, Save, Camera, User, Pencil, Star } from "lucide-react";
+import { Network, Calendar as CalendarIcon, BrainCircuit, Plus, Trash2, Save, Camera, User, Pencil, Star, Brain, Sparkles } from "lucide-react";
 import { CalendarScheduler } from "@/components/CalendarScheduler";
+import { DiscAnalysisTab } from "@/components/team/DiscAnalysisTab";
+import { OrgChartTab } from "@/components/team/OrgChartTab";
+import { CultureTab } from "@/components/team/CultureTab";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -42,7 +45,7 @@ function ScoreCell({ score, editable, onChange }: { score: number | null; editab
     return (
       <div className="flex flex-col items-center gap-0.5">
         <span className={`font-bold text-sm ${color}`}>{val > 0 ? val : "—"}</span>
-        {val > 0 && <div className="flex gap-px">{[1,2,3,4,5].map(i => <div key={i} className={`h-0.5 w-2 rounded-full ${i <= Math.ceil(val/2) ? "bg-accent" : "bg-muted"}`} />)}</div>}
+        {val > 0 && <div className="flex gap-px">{[1, 2, 3, 4, 5].map(i => <div key={i} className={`h-0.5 w-2 rounded-full ${i <= Math.ceil(val / 2) ? "bg-accent" : "bg-muted"}`} />)}</div>}
       </div>
     );
   }
@@ -53,7 +56,7 @@ function ScoreCell({ score, editable, onChange }: { score: number | null; editab
       className="text-center text-xs font-bold w-12 h-7 rounded border border-input bg-background focus:ring-1 focus:ring-accent"
     >
       <option value="">—</option>
-      {[1,2,3,4,5,6,7,8,9,10].map(n => <option key={n} value={n}>{n}</option>)}
+      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => <option key={n} value={n}>{n}</option>)}
     </select>
   );
 }
@@ -191,9 +194,12 @@ function TeamPage() {
       </header>
 
       <Tabs defaultValue="skills" className="w-full">
-        <TabsList className="mb-6 bg-card/50 border border-white/5 p-1 rounded-xl">
+        <TabsList className="mb-6 bg-card/50 border border-white/5 p-1 rounded-xl flex-wrap h-auto">
           <TabsTrigger value="members" className="rounded-lg gap-2"><User className="h-4 w-4" /> Membros</TabsTrigger>
           <TabsTrigger value="skills" className="rounded-lg gap-2"><BrainCircuit className="h-4 w-4" /> Competências</TabsTrigger>
+          <TabsTrigger value="disc" className="rounded-lg gap-2"><Brain className="h-4 w-4" /> Análise DISC</TabsTrigger>
+          <TabsTrigger value="orgchart" className="rounded-lg gap-2"><Network className="h-4 w-4" /> Organograma</TabsTrigger>
+          <TabsTrigger value="culture" className="rounded-lg gap-2"><Sparkles className="h-4 w-4" /> Missão, Visão & Valores</TabsTrigger>
         </TabsList>
 
         {/* ── MEMBERS TAB ── */}
@@ -247,7 +253,11 @@ function TeamPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-display font-bold text-xl">Matriz de Competências</h2>
-              <p className="text-sm text-muted-foreground">Avalie cada membro com nota de 1 a 10 por competência.</p>
+              <p className="text-sm text-muted-foreground">
+                {canEdit
+                  ? "Avalie cada membro com nota de 1 a 10 por competência."
+                  : "Visualize suas próprias notas de competência (1 a 10)."}
+              </p>
             </div>
             <div className="flex gap-2">
               {canEdit && (
@@ -298,7 +308,7 @@ function TeamPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {filtered.map(m => (
+                  {(canEdit ? filtered : filtered.filter(m => m.id === user?.id)).map(m => (
                     <tr key={m.id} className="hover:bg-muted/20 transition-colors group">
                       <td className="sticky left-0 bg-card px-4 py-3">
                         <div className="flex items-center gap-2.5">
@@ -331,6 +341,21 @@ function TeamPage() {
             <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-yellow-500 inline-block" /> 5–7: Bom</span>
             <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-red-400 inline-block" /> 1–4: Em desenvolvimento</span>
           </div>
+        </TabsContent>
+
+        {/* ── DISC TAB ── */}
+        <TabsContent value="disc">
+          <DiscAnalysisTab members={members} />
+        </TabsContent>
+
+        {/* ── ORG CHART TAB ── */}
+        <TabsContent value="orgchart">
+          <OrgChartTab members={members} />
+        </TabsContent>
+
+        {/* ── MISSION, VISION & VALUES TAB ── */}
+        <TabsContent value="culture">
+          <CultureTab />
         </TabsContent>
       </Tabs>
 

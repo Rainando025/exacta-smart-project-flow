@@ -18,7 +18,7 @@ interface SplashContextType {
 const SplashContext = createContext<SplashContextType | undefined>(undefined);
 
 export function SplashProvider({ children }: { children: ReactNode }) {
-  const [active, setActive] = useState(true);
+  const [active, setActive] = useState(false);
   const [message, setMessage] = useState("Inicializando sistema EXACTA...");
   const [durationMs, setDurationMs] = useState(2200);
 
@@ -50,8 +50,8 @@ export function useSplash() {
   if (!ctx) {
     // Fallback stub if used outside provider
     return {
-      showSplash: () => {},
-      hideSplash: () => {},
+      showSplash: () => { },
+      hideSplash: () => { },
     };
   }
   return ctx;

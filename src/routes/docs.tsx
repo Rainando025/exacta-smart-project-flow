@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { 
   FileText, Plus, Search, Star, Clock, FileEdit, Share2, 
   Trash2, Printer, Eye, Save, X, Edit2, Copy, File, 
-  Bookmark, Check, ChevronRight, Loader2, Paperclip
+  Bookmark, Check, ChevronRight, Loader2, Paperclip, Lock, Users, Building2
 } from "lucide-react";
 import { AttachmentsPanel } from "@/components/AttachmentsPanel";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,8 @@ export const Route = createFileRoute("/docs")({
   component: () => <AppShell><DocsPage /></AppShell>,
 });
 
+type DocVisibility = "private" | "department" | "users";
+
 interface DocumentItem {
   id: string;
   title: string;
@@ -36,6 +38,8 @@ interface DocumentItem {
   type: string;
   owner_id: string;
   is_starred: boolean | null;
+  visibility?: DocVisibility;
+  shared_user_ids?: string[];
   created_at: string;
   updated_at: string;
 }
@@ -64,6 +68,8 @@ function DocsPage() {
   const [editTitle, setEditTitle] = useState("");
   const [editType, setEditType] = useState("Processo");
   const [editContent, setEditContent] = useState("");
+  const [editVisibility, setEditVisibility] = useState<DocVisibility>("private");
+  const [editSharedUserIds, setEditSharedUserIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
   // Create Form States
@@ -71,17 +77,23 @@ function DocsPage() {
   const [newTitle, setNewTitle] = useState("");
   const [newType, setNewType] = useState("Processo");
   const [newContent, setNewContent] = useState("");
+  const [newVisibility, setNewVisibility] = useState<DocVisibility>("private");
+  const [newSharedUserIds, setNewSharedUserIds] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
+  const [allUsersList, setAllUsersList] = useState<{ id: string; full_name: string; job_title?: string | null }[]>([]);
 
   // Fetch profiles to map owner_id to user names
   const fetchProfiles = async () => {
     try {
-      const { data } = await supabase.from("profiles").select("id, full_name");
+      const { data } = await supabase.from("profiles").select("id, full_name, job_title").order("full_name");
       const profileMap: Record<string, string> = {};
-      data?.forEach((p) => {
+      data?.forEach((p: any) => {
         profileMap[p.id] = p.full_name;
       });
       setProfiles(profileMap);
+      if (data) {
+        setAllUsersList(data.map((p: any) => ({ id: p.id, full_name: p.full_name || "Usuário", job_title: p.job_title })));
+      }
     } catch (err) {
       console.error("Error fetching profiles:", err);
     }
@@ -146,6 +158,8 @@ function DocsPage() {
     setEditTitle(doc.title);
     setEditType(doc.type || "Processo");
     setEditContent(doc.content || "");
+    setEditVisibility((doc.visibility as DocVisibility) || "private");
+    setEditSharedUserIds(Array.isArray(doc.shared_user_ids) ? doc.shared_user_ids : []);
     setActiveTab(mode);
     setIsDialogOpen(true);
   };
@@ -171,7 +185,9 @@ function DocsPage() {
           type: newType,
           owner_id: user.id,
           is_starred: false,
-        })
+          visibility: newVisibility,
+          shared_user_ids: newVisibility === "users" ? newSharedUserIds : [],
+        } as any)
         .select()
         .single();
 
@@ -181,6 +197,8 @@ function DocsPage() {
       setNewTitle("");
       setNewContent("");
       setNewType("Processo");
+      setNewVisibility("private");
+      setNewSharedUserIds([]);
       setIsCreateOpen(false);
       
       // Auto open the newly created document
@@ -208,8 +226,10 @@ function DocsPage() {
           title: editTitle.trim(),
           type: editType,
           content: editContent,
+          visibility: editVisibility,
+          shared_user_ids: editVisibility === "users" ? editSharedUserIds : [],
           updated_at: new Date().toISOString(),
-        })
+        } as any)
         .eq("id", selectedDoc.id);
 
       if (error) throw error;
@@ -221,6 +241,8 @@ function DocsPage() {
         title: editTitle.trim(),
         type: editType,
         content: editContent,
+        visibility: editVisibility,
+        shared_user_ids: editVisibility === "users" ? editSharedUserIds : [],
         updated_at: new Date().toISOString()
       } : null);
       
@@ -431,6 +453,124 @@ function DocsPage() {
     return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
   };
 
+  const handleUpdateDocVisibility = async (
+    docId: string,
+    visibility: DocVisibility,
+    sharedIds: string[]
+  ) => {
+    const { error } = await supabase
+      .from("documents")
+      .update({
+        visibility,
+        shared_user_ids: visibility === "users" ? sharedIds : [],
+        updated_at: new Date().toISOString(),
+      } as any)
+      .eq("id", docId);
+    if (error) {
+      toast.error("Erro ao atualizar compartilhamento: " + error.message);
+      return;
+    }
+    setSelectedDoc((prev) =>
+      prev && prev.id === docId
+        ? { ...prev, visibility, shared_user_ids: visibility === "users" ? sharedIds : [] }
+        : prev
+    );
+    toast.success("Visibilidade do documento atualizada!");
+    fetchDocuments();
+  };
+
+  const renderVisibilityPicker = (
+    vis: DocVisibility,
+    setVis: (v: DocVisibility) => void,
+    sharedIds: string[],
+    setSharedIds: (ids: string[]) => void,
+    autoSaveDocId?: string
+  ) => (
+    <div className="space-y-2.5 rounded-xl border border-border/60 bg-muted/20 p-3">
+      <Label className="text-xs font-semibold flex items-center gap-1.5">
+        <Lock className="h-3.5 w-3.5 text-accent" /> Privacidade e Compartilhamento
+      </Label>
+      <div className="grid grid-cols-3 gap-2">
+        {[
+          { value: "private" as DocVisibility, label: "Privado", icon: Lock },
+          { value: "department" as DocVisibility, label: "Meu Setor", icon: Building2 },
+          { value: "users" as DocVisibility, label: "Usuários", icon: Users },
+        ].map((opt) => {
+          const Icon = opt.icon;
+          const active = vis === opt.value;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => {
+                setVis(opt.value);
+                if (autoSaveDocId && opt.value !== "users") {
+                  handleUpdateDocVisibility(autoSaveDocId, opt.value, []);
+                }
+              }}
+              className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-medium transition ${
+                active
+                  ? "border-accent bg-accent/15 text-accent font-semibold"
+                  : "border-border bg-background hover:bg-muted/40 text-muted-foreground"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span>{opt.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {vis === "users" && (
+        <div className="space-y-2 pt-1">
+          <div className="max-h-36 overflow-y-auto border rounded-lg bg-background divide-y">
+            {allUsersList
+              .filter((u) => u.id !== user?.id)
+              .map((u) => {
+                const checked = sharedIds.includes(u.id);
+                return (
+                  <label
+                    key={u.id}
+                    className="flex items-center justify-between px-2.5 py-1.5 cursor-pointer hover:bg-muted/30 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          const next = checked
+                            ? sharedIds.filter((id) => id !== u.id)
+                            : [...sharedIds, u.id];
+                          setSharedIds(next);
+                        }}
+                        className="h-3.5 w-3.5 rounded accent-primary cursor-pointer"
+                      />
+                      <span className="truncate font-medium">{u.full_name}</span>
+                    </div>
+                    {u.job_title && (
+                      <span className="text-[10px] text-muted-foreground truncate ml-2">
+                        {u.job_title}
+                      </span>
+                    )}
+                  </label>
+                );
+              })}
+          </div>
+          {autoSaveDocId && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => handleUpdateDocVisibility(autoSaveDocId, "users", sharedIds)}
+              className="h-7 text-xs bg-primary text-primary-foreground"
+            >
+              Aplicar Compartilhamento ({sharedIds.length})
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
   // Filter Logic
   const filteredDocs = documents.filter((doc) => {
     const matchesSearch = 
@@ -511,13 +651,14 @@ function DocsPage() {
                     <SelectTrigger>
                       <SelectValue placeholder="Selecione uma categoria" />
                     </SelectTrigger>
-                    <SelectContent>
+                      <SelectContent>
                       {CATEGORIES.slice(1).map((cat) => (
                         <SelectItem key={cat} value={cat}>{cat}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
+                {renderVisibilityPicker(newVisibility, setNewVisibility, newSharedUserIds, setNewSharedUserIds)}
                 <div className="space-y-2">
                   <Label htmlFor="new-content">Conteúdo / Descrição</Label>
                   <Textarea 
@@ -850,7 +991,15 @@ function DocsPage() {
                 </TabsContent>
 
                 {/* ATTACHMENTS CONTAINER */}
-                <TabsContent value="attachments" className="mt-0 h-full max-w-2xl mx-auto bg-card border border-white/10 rounded-xl p-8 shadow-lg min-h-[400px]">
+                <TabsContent value="attachments" className="mt-0 h-full max-w-2xl mx-auto bg-card border border-white/10 rounded-xl p-8 shadow-lg min-h-[400px] space-y-5">
+                  {selectedDoc.owner_id === user?.id &&
+                    renderVisibilityPicker(
+                      editVisibility,
+                      setEditVisibility,
+                      editSharedUserIds,
+                      setEditSharedUserIds,
+                      selectedDoc.id
+                    )}
                   <AttachmentsPanel documentId={selectedDoc.id} />
                 </TabsContent>
 
@@ -871,13 +1020,20 @@ function DocsPage() {
                         <SelectTrigger>
                           <SelectValue />
                         </SelectTrigger>
-                        <SelectContent>
+                      <SelectContent>
                           {CATEGORIES.slice(1).map((cat) => (
                             <SelectItem key={cat} value={cat}>{cat}</SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
                     </div>
+                    {selectedDoc.owner_id === user?.id &&
+                      renderVisibilityPicker(
+                        editVisibility,
+                        setEditVisibility,
+                        editSharedUserIds,
+                        setEditSharedUserIds
+                      )}
                     <div className="space-y-2">
                       <Label htmlFor="edit-content">Conteúdo do Documento</Label>
                       <Textarea 

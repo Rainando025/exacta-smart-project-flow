@@ -86,6 +86,7 @@ import {
   type NotifyPrefs,
 } from "@/lib/analyze/cloud";
 import { supabase } from "@/integrations/supabase/client";
+import { useRole } from "@/hooks/useRole";
 import type {
   Annotation,
   ChartSpec,
@@ -135,6 +136,7 @@ type Cross = { field: string; value: string } | null;
 
 function Index() {
   const navigate = useNavigate();
+  const { isGestor, loading: roleLoading } = useRole();
   const [pages, setPages] = useState<Page[]>([]);
 
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -942,6 +944,25 @@ function Index() {
       });
     }
   };
+
+  if (!roleLoading && !isGestor) {
+    return (
+      <div className="flex min-h-[75vh] items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-2xl border bg-card p-8 text-center shadow-elegant space-y-4">
+          <div className="mx-auto h-14 w-14 rounded-2xl bg-destructive/10 text-destructive flex items-center justify-center">
+            <ShieldCheck className="h-7 w-7" />
+          </div>
+          <h2 className="font-display text-xl font-bold">Acesso Restrito</h2>
+          <p className="text-sm text-muted-foreground">
+            O módulo de <strong>BI &amp; Análise</strong> é exclusivo para <strong>Gestores</strong> e <strong>Administradores</strong>.
+          </p>
+          <Button onClick={() => navigate({ to: "/dashboard" })} className="bg-primary text-primary-foreground">
+            Voltar ao Dashboard
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen">

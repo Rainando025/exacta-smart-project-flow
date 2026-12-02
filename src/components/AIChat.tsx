@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   Sparkles, Send, Bot, User, Loader2, X, MessageSquare,
   Settings2, Key, CheckCircle2, AlertCircle, RefreshCw,
-  Maximize2, Minimize2, Trash2, HelpCircle, ExternalLink, Lightbulb
+  Maximize2, Minimize2, Trash2, HelpCircle, ExternalLink, Lightbulb, Copy, Check
 } from "lucide-react";
 import { askAI, getAIConfig, saveAIConfig, testAIConnection, type AIConfig } from "@/lib/ai";
 import ReactMarkdown from "react-markdown";
@@ -145,13 +145,24 @@ export function AIChat({ contextData }: { contextData?: any }) {
 
     try {
       const fullPrompt = `
-        Contexto do Usuário e Sistema EXACTA (JSON): ${JSON.stringify(contextData || {})}
-        
-        Solicitação do Usuário: ${promptText}
-        
-        Você é o assistente oficial de gestão inteligente de projetos e produtividade da EXACTA.
-        Seja analítico, objetivo, propositivo e responda em português brasileiro com formatação Markdown limpa e elegante.
-      `;
+Você é o assistente oficial de gestão inteligente de projetos e produtividade da EXACTA.
+Responda em português brasileiro com clareza executiva, objetividade e organização visual impecável em Markdown.
+
+REGRAS DE FORMATAÇÃO OBRIGATÓRIAS:
+1. Organize sempre a resposta em seções claras com títulos (###) e espaçamento entre blocos.
+2. Quando aplicável, siga esta estrutura:
+   - ### 📌 Resumo Direto (1 a 2 frases objetivas respondendo ao ponto principal)
+   - ### 📊 Detalhamento & Dados (use tópicos curtos com negrito nos rótulos, ou tabela Markdown se houver métricas/comparações)
+   - ### ⚠️ Pontos de Atenção (apenas se houver riscos, atrasos ou gargalos)
+   - ### ✅ Próximos Passos (lista numerada com ações práticas e imediatas)
+3. Nunca entregue blocos longos de texto corrido. Prefira listas escaneáveis e frases diretas.
+
+Contexto do Usuário e Sistema EXACTA (JSON):
+${JSON.stringify(contextData || {})}
+
+Solicitação do Usuário:
+${promptText}
+      `.trim();
 
       const aiResponse = await askAI(fullPrompt, "chat_interaction");
 
@@ -297,17 +308,104 @@ export function AIChat({ contextData }: { contextData?: any }) {
                   <div className="space-y-1">
                     <div
                       className={cn(
-                        "rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed shadow-sm",
+                        "rounded-2xl px-4 py-3 text-xs sm:text-sm leading-relaxed shadow-sm",
                         isUser
                           ? "bg-accent text-accent-foreground font-medium rounded-tr-none"
-                          : "bg-muted/50 border border-white/10 text-foreground rounded-tl-none prose prose-invert prose-xs max-w-none"
+                          : "bg-muted/50 border border-border/60 text-foreground rounded-tl-none"
                       )}
                     >
                       {isUser ? (
                         <p className="whitespace-pre-wrap">{m.content}</p>
                       ) : (
-                        <div className="space-y-2">
-                          <ReactMarkdown>{m.content}</ReactMarkdown>
+                        <div className="space-y-2.5">
+                          <ReactMarkdown
+                            components={{
+                              h1: ({ children }) => (
+                                <h1 className="text-sm sm:text-base font-bold text-foreground border-b border-border/50 pb-1 mt-2 first:mt-0">
+                                  {children}
+                                </h1>
+                              ),
+                              h2: ({ children }) => (
+                                <h2 className="text-xs sm:text-sm font-bold text-foreground mt-3 first:mt-0 flex items-center gap-1.5">
+                                  {children}
+                                </h2>
+                              ),
+                              h3: ({ children }) => (
+                                <h3 className="text-xs sm:text-[13px] font-bold text-accent mt-3 first:mt-0">
+                                  {children}
+                                </h3>
+                              ),
+                              p: ({ children }) => (
+                                <p className="text-xs sm:text-[13px] leading-relaxed text-foreground/90 my-1.5 first:mt-0 last:mb-0">
+                                  {children}
+                                </p>
+                              ),
+                              ul: ({ children }) => (
+                                <ul className="list-disc pl-4 space-y-1 text-xs sm:text-[13px] text-foreground/90 my-1.5">
+                                  {children}
+                                </ul>
+                              ),
+                              ol: ({ children }) => (
+                                <ol className="list-decimal pl-4 space-y-1 text-xs sm:text-[13px] text-foreground/90 my-1.5">
+                                  {children}
+                                </ol>
+                              ),
+                              li: ({ children }) => (
+                                <li className="leading-relaxed">{children}</li>
+                              ),
+                              strong: ({ children }) => (
+                                <strong className="font-semibold text-foreground">{children}</strong>
+                              ),
+                              blockquote: ({ children }) => (
+                                <blockquote className="border-l-2 border-accent/60 pl-3 py-0.5 my-2 bg-accent/5 rounded-r text-xs text-muted-foreground italic">
+                                  {children}
+                                </blockquote>
+                              ),
+                              hr: () => <hr className="border-border/50 my-2.5" />,
+                              code: ({ children }) => (
+                                <code className="px-1.5 py-0.5 rounded bg-background/80 border border-border/50 font-mono text-[11px] text-accent">
+                                  {children}
+                                </code>
+                              ),
+                              table: ({ children }) => (
+                                <div className="overflow-x-auto my-2 rounded-lg border border-border/60">
+                                  <table className="w-full text-[11px] border-collapse">
+                                    {children}
+                                  </table>
+                                </div>
+                              ),
+                              thead: ({ children }) => (
+                                <thead className="bg-muted/70 text-muted-foreground font-semibold">
+                                  {children}
+                                </thead>
+                              ),
+                              th: ({ children }) => (
+                                <th className="text-left px-2.5 py-1.5 border-b border-border/60">
+                                  {children}
+                                </th>
+                              ),
+                              td: ({ children }) => (
+                                <td className="px-2.5 py-1.5 border-b border-border/40">
+                                  {children}
+                                </td>
+                              ),
+                            }}
+                          >
+                            {m.content}
+                          </ReactMarkdown>
+                          <div className="flex justify-end pt-1 border-t border-border/30">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard.writeText(m.content);
+                                toast.success("Resposta copiada!");
+                              }}
+                              className="inline-flex items-center gap-1 text-[10px] text-muted-foreground hover:text-accent transition-colors"
+                              title="Copiar resposta"
+                            >
+                              <Copy className="h-3 w-3" /> Copiar
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>

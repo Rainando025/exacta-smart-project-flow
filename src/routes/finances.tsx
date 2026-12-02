@@ -493,8 +493,8 @@ function FinancesContent() {
             type === "receita" || !finalDueDate
               ? null
               : recurring === "monthly"
-              ? addMonths(finalDueDate, i - 1)
-              : addWeeks(finalDueDate, i - 1);
+                ? addMonths(finalDueDate, i - 1)
+                : addWeeks(finalDueDate, i - 1);
 
           childRows.push({
             user_id: user.id,
@@ -882,8 +882,8 @@ function FinancesContent() {
             r.type === "receita" || !r.dueDate
               ? null
               : r.recurring === "monthly"
-              ? addMonths(r.dueDate, i - 1)
-              : addWeeks(r.dueDate, i - 1);
+                ? addMonths(r.dueDate, i - 1)
+                : addWeeks(r.dueDate, i - 1);
 
           childRows.push({
             user_id: user.id,
@@ -1153,6 +1153,49 @@ function FinancesContent() {
 
   const totalFaturasCartao = creditCardInvoices.reduce((s, c) => s + c.totalAmount, 0);
 
+  // Próximo mês em relação ao mês selecionado (YYYY-MM)
+  const nextMonthStr = useMemo(() => {
+    const [y, m] = currentMonth.split("-").map(Number);
+    const nextDate = new Date(y, m, 1); // m is 1-based, so Date(y, m, 1) is the 1st of next month
+    return `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, "0")}`;
+  }, [currentMonth]);
+
+  // Lançamentos feitos NO MÊS ATUAL no cartão de crédito (que irão compor a fatura do MÊS QUE VEM)
+  const currentMonthCardPurchasesByCard = useMemo(() => {
+    const map: Record<
+      string,
+      {
+        cardName: string;
+        totalAmount: number;
+        items: Finance[];
+      }
+    > = {};
+
+    for (const card of CREDIT_CARDS) {
+      map[card] = { cardName: card, totalAmount: 0, items: [] };
+    }
+
+    items
+      .filter((f) => {
+        if (!f.is_credit_card || f.type !== "despesa") return false;
+        const purchaseMonth = f.date || f.due_date || "";
+        return purchaseMonth.startsWith(currentMonth);
+      })
+      .forEach((f) => {
+        const parsed = parseFinanceNotes(f.notes);
+        const cName = normalizeCreditCardName(parsed.cardName);
+        if (!map[cName]) {
+          map[cName] = { cardName: cName, totalAmount: 0, items: [] };
+        }
+        map[cName].totalAmount += Number(f.amount);
+        map[cName].items.push(f);
+      });
+
+    return Object.values(map);
+  }, [items, currentMonth]);
+
+  const totalNextMonthCardForecast = currentMonthCardPurchasesByCard.reduce((s, c) => s + c.totalAmount, 0);
+
   // Lançamentos em Conta (Receitas e Despesas normais, excluindo cartão) ordenados por valor decrescente
   const filteredAccountItems = useMemo(() => {
     return filtered
@@ -1287,9 +1330,9 @@ function FinancesContent() {
     const periodLabel =
       reportMode === "month"
         ? new Date(reportMonth + "-15").toLocaleDateString("pt-BR", {
-            month: "long",
-            year: "numeric",
-          })
+          month: "long",
+          year: "numeric",
+        })
         : `${reportFrom || "início"} a ${reportTo || "hoje"}`;
 
     let y = await addBrandedHeader(
@@ -1517,11 +1560,10 @@ function FinancesContent() {
                     </Label>
                     <Badge
                       variant="outline"
-                      className={`text-[10px] font-medium ${
-                        costType === "fixo"
+                      className={`text-[10px] font-medium ${costType === "fixo"
                           ? "bg-blue-500/10 text-blue-600 border-blue-500/30"
                           : "bg-muted text-muted-foreground border-border/60"
-                      }`}
+                        }`}
                     >
                       {costType === "fixo" ? "Custo Fixo" : "Custo Variável"}
                     </Badge>
@@ -1530,11 +1572,10 @@ function FinancesContent() {
                     <button
                       type="button"
                       onClick={() => setCostType("fixo")}
-                      className={`py-2 px-3 rounded-lg border text-xs font-medium transition flex items-center justify-between ${
-                        costType === "fixo"
+                      className={`py-2 px-3 rounded-lg border text-xs font-medium transition flex items-center justify-between ${costType === "fixo"
                           ? "border-blue-600 bg-blue-50/80 dark:bg-blue-950/40 text-blue-950 dark:text-blue-100 ring-1 ring-blue-600 font-semibold"
                           : "border-border/60 hover:bg-muted/60 text-muted-foreground"
-                      }`}
+                        }`}
                     >
                       <span>Custo Fixo</span>
                       {costType === "fixo" && <Check className="size-3.5 text-blue-600" />}
@@ -1542,11 +1583,10 @@ function FinancesContent() {
                     <button
                       type="button"
                       onClick={() => setCostType("variavel")}
-                      className={`py-2 px-3 rounded-lg border text-xs font-medium transition flex items-center justify-between ${
-                        costType === "variavel"
+                      className={`py-2 px-3 rounded-lg border text-xs font-medium transition flex items-center justify-between ${costType === "variavel"
                           ? "border-blue-600 bg-blue-50/80 dark:bg-blue-950/40 text-blue-950 dark:text-blue-100 ring-1 ring-blue-600 font-semibold"
                           : "border-border/60 hover:bg-muted/60 text-muted-foreground"
-                      }`}
+                        }`}
                     >
                       <span>Custo Variável</span>
                       {costType === "variavel" && <Check className="size-3.5 text-blue-600" />}
@@ -1617,8 +1657,8 @@ function FinancesContent() {
                           {editing.recurring === "monthly"
                             ? "Mensal"
                             : editing.recurring === "weekly"
-                            ? "Semanal"
-                            : "Série"}
+                              ? "Semanal"
+                              : "Série"}
                         </Badge>
                       </div>
                       <p className="text-[11px] text-muted-foreground">
@@ -1629,11 +1669,10 @@ function FinancesContent() {
                         <button
                           type="button"
                           onClick={() => setEditRecurringScope("single")}
-                          className={`p-2.5 rounded-lg border text-left transition flex flex-col justify-between ${
-                            editRecurringScope === "single"
+                          className={`p-2.5 rounded-lg border text-left transition flex flex-col justify-between ${editRecurringScope === "single"
                               ? "border-blue-600 bg-blue-50/80 dark:bg-blue-950/40 text-blue-950 dark:text-blue-100 ring-1 ring-blue-600"
                               : "border-border/60 hover:bg-muted/50 text-muted-foreground"
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center justify-between font-medium text-xs">
                             <span>Apenas neste mês</span>
@@ -1649,11 +1688,10 @@ function FinancesContent() {
                         <button
                           type="button"
                           onClick={() => setEditRecurringScope("all_future")}
-                          className={`p-2.5 rounded-lg border text-left transition flex flex-col justify-between ${
-                            editRecurringScope === "all_future"
+                          className={`p-2.5 rounded-lg border text-left transition flex flex-col justify-between ${editRecurringScope === "all_future"
                               ? "border-blue-600 bg-blue-50/80 dark:bg-blue-950/40 text-blue-950 dark:text-blue-100 ring-1 ring-blue-600"
                               : "border-border/60 hover:bg-muted/50 text-muted-foreground"
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center justify-between font-medium text-xs">
                             <span>Este e meses futuros</span>
@@ -1842,21 +1880,19 @@ function FinancesContent() {
           <div className="flex items-center rounded-lg border bg-muted/30 p-0.5 text-xs">
             <button
               onClick={() => setMonthViewMode("month")}
-              className={`px-3 py-1 rounded-md font-medium transition ${
-                monthViewMode === "month"
+              className={`px-3 py-1 rounded-md font-medium transition ${monthViewMode === "month"
                   ? "bg-background text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
-              }`}
+                }`}
             >
               Lançamentos do Mês
             </button>
             <button
               onClick={() => setMonthViewMode("all")}
-              className={`px-3 py-1 rounded-md font-medium transition ${
-                monthViewMode === "all"
+              className={`px-3 py-1 rounded-md font-medium transition ${monthViewMode === "all"
                   ? "bg-background text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
-              }`}
+                }`}
             >
               Todos ({items.length})
             </button>
@@ -1979,11 +2015,10 @@ function FinancesContent() {
               </span>
               <div className="flex items-baseline gap-2">
                 <p
-                  className={`text-3xl sm:text-4xl font-display font-extrabold tracking-tight ${
-                    previsaoSobraFinal >= 0
+                  className={`text-3xl sm:text-4xl font-display font-extrabold tracking-tight ${previsaoSobraFinal >= 0
                       ? "text-emerald-600 dark:text-emerald-400"
                       : "text-rose-600 dark:text-rose-400"
-                  }`}
+                    }`}
                 >
                   {fmt(previsaoSobraFinal)}
                 </p>
@@ -2020,13 +2055,12 @@ function FinancesContent() {
                 </div>
                 <div className="h-2 w-full bg-muted/60 rounded-full overflow-hidden">
                   <div
-                    className={`h-full rounded-full transition-all duration-500 ${
-                      taxaComprometimento > 90
+                    className={`h-full rounded-full transition-all duration-500 ${taxaComprometimento > 90
                         ? "bg-rose-500"
                         : taxaComprometimento > 70
-                        ? "bg-amber-500"
-                        : "bg-emerald-500"
-                    }`}
+                          ? "bg-amber-500"
+                          : "bg-emerald-500"
+                      }`}
                     style={{ width: `${Math.min(100, taxaComprometimento)}%` }}
                   />
                 </div>
@@ -2164,11 +2198,10 @@ function FinancesContent() {
             <div className="space-y-1">
               <span className="text-xs text-muted-foreground font-medium">Saldo em Caixa (Realizado)</span>
               <p
-                className={`text-2xl font-display font-bold ${
-                  saldoRealizado >= 0
+                className={`text-2xl font-display font-bold ${saldoRealizado >= 0
                     ? "text-emerald-600 dark:text-emerald-400"
                     : "text-rose-600 dark:text-rose-400"
-                }`}
+                  }`}
               >
                 {fmt(saldoRealizado)}
               </p>
@@ -2392,7 +2425,123 @@ function FinancesContent() {
                     </tr>
                   )}
 
-                  {filteredAccountItems.length === 0 && (!includeCarriedOver || saldoTransportado <= 0 || filterType === "despesa") && (
+                  {/* Faturas de Cartão de Crédito que vencem no Mês Atual */}
+                  {(filterType === "all" || filterType === "despesa") &&
+                    creditCardInvoices
+                      .filter((inv) => {
+                        if (inv.totalAmount <= 0) return false;
+                        if (filterStatus === "paid" && !inv.allPaid) return false;
+                        if (filterStatus === "pending" && inv.allPaid) return false;
+                        if (filterCat !== "all" && !inv.items.some((i) => i.category === filterCat)) return false;
+                        if (
+                          search.trim() &&
+                          !`fatura cartão ${inv.cardName}`.toLowerCase().includes(search.toLowerCase())
+                        ) {
+                          return false;
+                        }
+                        return true;
+                      })
+                      .map((inv) => (
+                        <tr
+                          key={`card-invoice-${inv.cardName}`}
+                          className={`bg-purple-500/5 hover:bg-purple-500/10 transition ${inv.allPaid ? "opacity-80" : ""
+                            }`}
+                        >
+                          <td className="px-4 py-3">
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <div className="p-1 rounded bg-purple-500/15 text-purple-600 dark:text-purple-400">
+                                  <CreditCard className="size-3.5" />
+                                </div>
+                                <span className="font-semibold text-foreground">
+                                  Fatura Cartão {inv.cardName}
+                                </span>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setDetailCardInvoice(inv.cardName)}
+                                  className="h-6 px-2 text-[11px] gap-1 border-purple-500/30 text-purple-700 dark:text-purple-300 hover:bg-purple-500/15"
+                                >
+                                  <FileText className="size-3" />
+                                  Ver composição ({inv.items.length})
+                                </Button>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-700 dark:text-purple-300 font-medium text-[10px]">
+                                  Fatura do Mês
+                                </span>
+                                <span>
+                                  • {inv.items.length} lançamento(s) compondo esta fatura
+                                </span>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 capitalize text-muted-foreground">
+                            <Badge variant="outline" className="text-[11px] font-normal">
+                              Cartão de Crédito
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="space-y-0.5">
+                              <span className="text-muted-foreground block text-xs">
+                                Fatura {formatMonthYear(currentMonth)}
+                              </span>
+                              {inv.allPaid ? (
+                                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
+                                  <CheckCircle2 className="size-3" /> Fatura quitada
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                                  <Clock className="size-3" /> Em aberto ({fmt(inv.openAmount)})
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            {inv.allPaid ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px] font-medium">
+                                  <Check className="size-3 mr-0.5" /> PAGO
+                                </Badge>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRevertCardInvoice(inv.cardName)}
+                                  className="text-[10px] text-muted-foreground hover:text-foreground underline"
+                                >
+                                  Reverter
+                                </button>
+                              </div>
+                            ) : (
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => handlePayCardInvoice(inv.cardName)}
+                                className="h-7 px-2.5 text-[11px] bg-purple-600 hover:bg-purple-700 text-white gap-1"
+                              >
+                                <Check className="size-3" /> Pagar Fatura
+                              </Button>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right font-bold font-mono text-sm text-rose-600 dark:text-rose-400">
+                            -{fmt(inv.totalAmount)}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setDetailCardInvoice(inv.cardName)}
+                              className="h-7 px-2 text-[11px] text-purple-600 hover:text-purple-700 hover:bg-purple-500/10"
+                              title="Listar valores que compõem esta fatura"
+                            >
+                              Detalhes
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+
+                  {filteredAccountItems.length === 0 && creditCardInvoices.every((c) => c.totalAmount === 0) && (!includeCarriedOver || saldoTransportado <= 0 || filterType === "despesa") && (
                     <tr>
                       <td colSpan={6} className="text-center py-12 text-muted-foreground text-xs">
                         <div className="space-y-2 max-w-sm mx-auto">
@@ -2426,9 +2575,8 @@ function FinancesContent() {
                     return (
                       <tr
                         key={f.id}
-                        className={`hover:bg-muted/20 transition ${
-                          f.paid ? "bg-muted/5 opacity-80" : ""
-                        }`}
+                        className={`hover:bg-muted/20 transition ${f.paid ? "bg-muted/5 opacity-80" : ""
+                          }`}
                       >
                         {editingInlineId === f.id ? (
                           <>
@@ -2515,11 +2663,10 @@ function FinancesContent() {
                                     const cost = parsed.costType || (f.recurring !== "none" ? "fixo" : "variavel");
                                     return (
                                       <span
-                                        className={`inline-flex items-center px-1.5 py-0.5 rounded font-medium text-[10px] ${
-                                          cost === "fixo"
+                                        className={`inline-flex items-center px-1.5 py-0.5 rounded font-medium text-[10px] ${cost === "fixo"
                                             ? "bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20"
                                             : "bg-muted text-muted-foreground border border-border/60"
-                                        }`}
+                                          }`}
                                       >
                                         {cost === "fixo" ? "Fixo" : "Variável"}
                                       </span>
@@ -2617,9 +2764,8 @@ function FinancesContent() {
 
                             {/* Valor */}
                             <td
-                              className={`px-4 py-3 text-right font-bold font-mono text-sm ${
-                                isReceita ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
-                              }`}
+                              className={`px-4 py-3 text-right font-bold font-mono text-sm ${isReceita ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+                                }`}
                             >
                               {isReceita ? "+" : "-"}
                               {fmt(Number(f.amount))}
@@ -2662,116 +2808,99 @@ function FinancesContent() {
           </Card>
         </TabsContent>
 
-        {/* Tab 2: Cartões de Crédito (Nubank, Caixa e PicPay) */}
+        {/* Tab 2: Cartões de Crédito (Lançamentos do Mês Atual -> Fatura do Próximo Mês) */}
         <TabsContent value="cards" className="space-y-6">
-          {/* Faturas Consolidadas dos Cartões do Mês */}
+          {/* Lançamentos do Mês Atual que compõem a Fatura do Próximo Mês */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <CreditCard className="size-4 text-purple-600" />
-                <h3 className="font-semibold text-sm text-foreground">
-                  Faturas de Cartão em {formatMonthYear(currentMonth)}
-                </h3>
+                <div>
+                  <h3 className="font-semibold text-sm text-foreground">
+                    Lançamentos de {formatMonthYear(currentMonth)} → Fatura de {formatMonthYear(nextMonthStr)}
+                  </h3>
+                  <p className="text-[11px] text-muted-foreground">
+                    Os gastos lançados no cartão neste mês irão compor o valor da fatura do próximo mês.
+                  </p>
+                </div>
               </div>
               <span className="text-xs text-muted-foreground font-mono">
-                Total de Faturas: <strong>{fmt(totalFaturasCartao)}</strong>
+                Previsão Fatura {formatMonthYear(nextMonthStr)}: <strong>{fmt(totalNextMonthCardForecast)}</strong>
               </span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {creditCardInvoices.map((inv) => {
-                const isNubank = inv.cardName === "Nubank";
-                const isCaixa = inv.cardName === "Caixa";
-                const isPicPay = inv.cardName === "PicPay";
+              {currentMonthCardPurchasesByCard.map((cardSummary) => {
+                const isNubank = cardSummary.cardName === "Nubank";
+                const isCaixa = cardSummary.cardName === "Caixa";
 
                 const cardTheme = isNubank
                   ? {
-                      border: "border-purple-500/40 bg-purple-500/5",
-                      badge: "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30",
-                      button: "bg-purple-600 hover:bg-purple-700 text-white",
-                      icon: "text-purple-600",
-                    }
+                    border: "border-purple-500/40 bg-purple-500/5",
+                    badge: "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30",
+                    button: "bg-purple-600 hover:bg-purple-700 text-white",
+                    icon: "text-purple-600",
+                  }
                   : isCaixa
-                  ? {
+                    ? {
                       border: "border-blue-500/40 bg-blue-500/5",
                       badge: "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30",
                       button: "bg-blue-600 hover:bg-blue-700 text-white",
                       icon: "text-blue-600",
                     }
-                  : {
+                    : {
                       border: "border-emerald-500/40 bg-emerald-500/5",
                       badge: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
                       button: "bg-emerald-600 hover:bg-emerald-700 text-white",
                       icon: "text-emerald-600",
                     };
 
+                const currentMonthInvoice = creditCardInvoices.find((c) => c.cardName === cardSummary.cardName);
+
                 return (
-                  <Card key={inv.cardName} className={`p-4 shadow-card border-2 ${cardTheme.border} flex flex-col justify-between gap-3`}>
+                  <Card key={cardSummary.cardName} className={`p-4 shadow-card border-2 ${cardTheme.border} flex flex-col justify-between gap-3`}>
                     <div className="flex items-start justify-between">
                       <div className="space-y-1">
                         <div className="flex items-center gap-1.5">
                           <CreditCard className={`size-4 ${cardTheme.icon}`} />
-                          <span className="font-bold text-sm text-foreground">{inv.cardName}</span>
+                          <span className="font-bold text-sm text-foreground">{cardSummary.cardName}</span>
                         </div>
                         <p className={`text-2xl font-bold font-mono ${cardTheme.icon}`}>
-                          {fmt(inv.totalAmount)}
+                          {fmt(cardSummary.totalAmount)}
                         </p>
                         <p className="text-[11px] text-muted-foreground">
-                          {inv.items.length} compra(s) nesta fatura
+                          {cardSummary.items.length} lançamento(s) em {formatMonthYear(currentMonth)}
                         </p>
                       </div>
-                      {inv.totalAmount > 0 && (
-                        inv.allPaid ? (
-                          <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-600 border-emerald-500/30">
-                            <Check className="size-3 mr-1" /> Fatura Paga
-                          </Badge>
-                        ) : (
-                          <Badge variant="outline" className="text-[10px] bg-amber-500/10 text-amber-600 border-amber-500/30">
-                            Aberta
-                          </Badge>
-                        )
-                      )}
+                      <Badge variant="outline" className={`text-[10px] ${cardTheme.badge}`}>
+                        Fatura {formatMonthYear(nextMonthStr)}
+                      </Badge>
                     </div>
 
                     <div className="pt-2 border-t border-border/50 space-y-1.5">
-                      {inv.totalAmount === 0 ? (
+                      {cardSummary.totalAmount === 0 ? (
                         <span className="text-[11px] text-muted-foreground italic block text-center py-1">
-                          Sem compras nesta fatura
+                          Sem lançamentos no cartão neste mês
                         </span>
                       ) : (
-                        <>
-                          {!inv.allPaid ? (
-                            <Button
-                              size="sm"
-                              onClick={() => handlePayCardInvoice(inv.cardName)}
-                              className={`w-full h-8 text-xs font-semibold ${cardTheme.button} gap-1.5 shadow-xs`}
-                            >
-                              <Check className="size-3.5" /> Pagar Fatura ({fmt(inv.openAmount)})
-                            </Button>
-                          ) : (
-                            <div className="flex items-center justify-between">
-                              <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
-                                <CheckCircle2 className="size-3.5" /> Fatura quitada
-                              </span>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => handleRevertCardInvoice(inv.cardName)}
-                                className="h-7 text-[10px] text-muted-foreground hover:text-foreground"
-                              >
-                                Reverter
-                              </Button>
-                            </div>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setDetailCardInvoice(inv.cardName)}
-                            className="w-full h-7 text-[11px] gap-1.5"
-                          >
-                            <FileText className="size-3" /> Detalhar Fatura ({inv.items.length})
-                          </Button>
-                        </>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setFilterCardChoice(cardSummary.cardName)}
+                          className="w-full h-7 text-[11px] gap-1.5"
+                        >
+                          <Filter className="size-3" /> Filtrar lançamentos ({cardSummary.items.length})
+                        </Button>
+                      )}
+                      {currentMonthInvoice && currentMonthInvoice.totalAmount > 0 && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setDetailCardInvoice(cardSummary.cardName)}
+                          className="w-full h-7 text-[11px] gap-1.5 text-muted-foreground hover:text-foreground"
+                        >
+                          <FileText className="size-3" /> Ver fatura atual ({fmt(currentMonthInvoice.totalAmount)})
+                        </Button>
                       )}
                     </div>
                   </Card>
@@ -2887,15 +3016,14 @@ function FinancesContent() {
                       cName === "Nubank"
                         ? "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30"
                         : cName === "Caixa"
-                        ? "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
-                        : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30";
+                          ? "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
+                          : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30";
 
                     return (
                       <tr
                         key={f.id}
-                        className={`hover:bg-muted/20 transition ${
-                          f.paid ? "bg-muted/5 opacity-80" : ""
-                        }`}
+                        className={`hover:bg-muted/20 transition ${f.paid ? "bg-muted/5 opacity-80" : ""
+                          }`}
                       >
                         {/* Descrição */}
                         <td className="px-4 py-3">
@@ -2914,11 +3042,10 @@ function FinancesContent() {
                                 const cost = parsed.costType || "variavel";
                                 return (
                                   <span
-                                    className={`inline-flex items-center px-1.5 py-0.5 rounded font-medium text-[10px] ${
-                                      cost === "fixo"
+                                    className={`inline-flex items-center px-1.5 py-0.5 rounded font-medium text-[10px] ${cost === "fixo"
                                         ? "bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20"
                                         : "bg-muted text-muted-foreground border border-border/60"
-                                    }`}
+                                      }`}
                                   >
                                     {cost === "fixo" ? "Custo Fixo" : "Custo Variável"}
                                   </span>
@@ -3205,19 +3332,17 @@ function FinancesContent() {
             {/* Opção 1: Apenas do mês atual */}
             <div
               onClick={() => setClearScope("month")}
-              className={`p-3.5 rounded-xl border cursor-pointer transition flex items-start gap-3 ${
-                clearScope === "month"
+              className={`p-3.5 rounded-xl border cursor-pointer transition flex items-start gap-3 ${clearScope === "month"
                   ? "border-destructive bg-destructive/5 ring-1 ring-destructive/40"
                   : "border-border/70 hover:bg-muted/40"
-              }`}
+                }`}
             >
               <div className="pt-0.5">
                 <div
-                  className={`size-4 rounded-full border flex items-center justify-center ${
-                    clearScope === "month"
+                  className={`size-4 rounded-full border flex items-center justify-center ${clearScope === "month"
                       ? "border-destructive bg-destructive text-destructive-foreground"
                       : "border-muted-foreground/40"
-                  }`}
+                    }`}
                 >
                   {clearScope === "month" && <div className="size-1.5 rounded-full bg-white" />}
                 </div>
@@ -3240,19 +3365,17 @@ function FinancesContent() {
             {/* Opção 2: Limpar todo o banco de dados */}
             <div
               onClick={() => setClearScope("all")}
-              className={`p-3.5 rounded-xl border cursor-pointer transition flex items-start gap-3 ${
-                clearScope === "all"
+              className={`p-3.5 rounded-xl border cursor-pointer transition flex items-start gap-3 ${clearScope === "all"
                   ? "border-destructive bg-destructive/10 ring-2 ring-destructive"
                   : "border-border/70 hover:bg-muted/40"
-              }`}
+                }`}
             >
               <div className="pt-0.5">
                 <div
-                  className={`size-4 rounded-full border flex items-center justify-center ${
-                    clearScope === "all"
+                  className={`size-4 rounded-full border flex items-center justify-center ${clearScope === "all"
                       ? "border-destructive bg-destructive text-destructive-foreground"
                       : "border-muted-foreground/40"
-                  }`}
+                    }`}
                 >
                   {clearScope === "all" && <div className="size-1.5 rounded-full bg-white" />}
                 </div>

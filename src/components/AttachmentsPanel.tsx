@@ -43,11 +43,16 @@ export function AttachmentsPanel({ taskId, projectId, documentId }: Props) {
   const basePath = taskId ? `tasks/${taskId}` : (projectId ? `projects/${projectId}` : `documents/${documentId}`);
 
   const load = async () => {
-    const { data } = await supabase
+    if (!scopeValue) return;
+    const { data, error } = await supabase
       .from("attachments")
       .select("*")
       .eq(scopeColumn, scopeValue)
       .order("created_at", { ascending: false });
+    if (error) {
+      console.error("Erro ao carregar anexos:", error);
+      return;
+    }
     const list = (data || []) as Attachment[];
     setItems(list);
     const uniqueFolders = Array.from(new Set(["/", ...list.map((i) => i.folder)]));
@@ -71,8 +76,9 @@ export function AttachmentsPanel({ taskId, projectId, documentId }: Props) {
   }, [scopeValue]);
 
   const handleUpload = async (files: FileList | null) => {
-    if (!files || !user) return;
+    if (!files || files.length === 0 || !user || !scopeValue) return;
     setUploading(true);
+    let uploadedCount = 0;
     try {
       for (const file of Array.from(files)) {
         if (file.size > 25 * 1024 * 1024) {
@@ -87,7 +93,7 @@ export function AttachmentsPanel({ taskId, projectId, documentId }: Props) {
           .from("attachments")
           .upload(path, file, { upsert: false });
         if (upErr) {
-          toast.error(`${file.name}: ${upErr.message}`);
+          toast.error(`Erro no upload de ${file.name}: ${upErr.message}`);
           continue;
         }
 
@@ -102,9 +108,17 @@ export function AttachmentsPanel({ taskId, projectId, documentId }: Props) {
           storage_path: path,
           folder: currentFolder,
         });
-        if (metaErr) toast.error(metaErr.message);
+        if (metaErr) {
+          await supabase.storage.from("attachments").remove([path]);
+          toast.error(`Erro ao salvar registro de ${file.name}: ${metaErr.message}`);
+          continue;
+        }
+        uploadedCount++;
       }
-      toast.success("Arquivos enviados");
+      if (uploadedCount > 0) {
+        await load();
+        toast.success(`${uploadedCount} arquivo(s) anexado(s) com sucesso!`);
+      }
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -124,6 +138,7 @@ export function AttachmentsPanel({ taskId, projectId, documentId }: Props) {
     await supabase.storage.from("attachments").remove([a.storage_path]);
     const { error } = await supabase.from("attachments").delete().eq("id", a.id);
     if (error) return toast.error(error.message);
+    await load();
     toast.success("Arquivo excluído");
   };
 
